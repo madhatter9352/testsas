@@ -1,0 +1,304 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3
+4          /* environment for the extract steps: a work-backed staging library and three small OFAC-style csv files */
+5          libname STG_WTCH (work);
+NOTE: Libref STG_WTCH was successfully assigned as follows:
+      Levels:           1
+      Engine(1):        PARQUET
+      Physical Name(1): /tmp/work/r_a1e3b4c2f6bf4b0286424eb0592e3c37/work/b147d421-d83c-4b44-9d8a-01c53b7c26b2
+6          %let allow_invalid=Y;
+7          %let trans_rc=0;
+8          %let ofac_sdn_file=sdn.csv;
+9          %let ofac_add_file=add.csv;
+10         %let ofac_alt_file=alt.csv;
+11
+12         data _null_;
+13           file "sdn.csv";
+14           put '36,"AEROCARIBBEAN AIRLINES","-0-","CUBA","-0-","-0-","-0-","-0-","-0-","-0-","Website www.example.com; Linked To: EXAMPLE CO."';
+15           put '173,"BANCO NACIONAL DE CUBA","-0-","CUBA","-0-","-0-","-0-","-0-","-0-","-0-","-0-"';
+16           put '306,"DOE, Jane","individual","SDGT","Director","-0-","-0-","-0-","-0-","-0-","DOB 01 Jan 1970; nationality Spain"';
+17         run;
+NOTE: Writing to file 'sdn.csv' (/tmp/work/r_a1e3b4c2f6bf4b0286424eb0592e3c37/sdn.csv)
+
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+18         data _null_;
+19           file "add.csv";
+20           put '36,129,"Calle 23 No. 64","Havana","Cuba","-0-"';
+21           put '173,151,"Zanja 123","Havana, Cuba","Cuba","-0-"';
+22         run;
+NOTE: Writing to file 'add.csv' (/tmp/work/r_a1e3b4c2f6bf4b0286424eb0592e3c37/add.csv)
+
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+23         data _null_;
+24           file "alt.csv";
+25           put '36,148,"aka","AEROCARIBBEAN","-0-"';
+26           put '306,200,"aka","DOE, J.","-0-"';
+27         run;
+NOTE: Writing to file 'alt.csv' (/tmp/work/r_a1e3b4c2f6bf4b0286424eb0592e3c37/alt.csv)
+
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+28
+29         /******************************************************************************/
+30         filename in_sdn "&ofac_sdn_file";
+31
+32         data STG_WTCH.wl_ofac_sdn_extract;
+33
+34            attrib
+35               ent_num    informat=best32.
+36                          format=best32.
+37                          label="Unique Record/Listing Identifier"
+38
+39               sdn_name   informat=$350.
+40                          format=$350.
+41                          label="Name of SDN"
+42
+43               sdn_type   informat=$12.
+44                          format=$12.
+45                          label="Type of SDN"
+46
+47               program    informat=$50.
+48                          format=$50.
+49                          label="Sanctions Program Name"
+50
+51               title      informat=$200.
+52                          format=$200.
+53                          label="Title of an Individual"
+54
+55               call_sign  informat=$8.
+56                          format=$8.
+57                          label="Vessel Call Sign"
+58
+59               vess_type  informat=$25.
+60                          format=$25.
+61                          label="Vessel Type"
+62
+63               tonnage    informat=$14.
+64                          format=$14.
+65                          label="Vessel Tonnage"
+66
+67               grt        informat=$8.
+68                          format=$8.
+69                          label="Gross Registered Tonnage"
+70
+71               vess_flag  informat=$40.
+72                          format=$40.
+73                          label="Vessel Flag"
+74
+75               vess_owner informat=$150.
+76                          format=$150.
+77                          label="Vessel Owner"
+78
+79               remarks    informat=$1000.
+80                          format=$1000.
+81                          label="Remarks On SDN"
+82            ;
+83
+84            infile in_sdn delimiter=',' dsd truncover pad lrecl=32767 end=eof;
+85
+86            /* Check for DOS EOF marker and stop reading -- needed for UNIX */
+87            input c $char1. @;
+88            if c = '1a'x then do;
+89               call symputx('num_recs', _N_ -1);
+90               stop;
+91            end;
+92
+93            input @1 ent_num
+94                  sdn_name
+95                  sdn_type
+96                  program
+97                  title
+98                  call_sign
+99                  vess_type
+100                 tonnage
+101                 grt
+102                 vess_flag
+103                 vess_owner
+104                 remarks
+105           ;
+106
+107           if upcase("&allow_invalid") eq "N" then
+108              if _error_ ne 0 then do;
+109                 call symputx('trans_rc', 999999);
+110                 stop;
+111              end;
+112
+113           if eof then
+114              call symputx('num_recs', _N_ );
+115
+116        run;
+NOTE: Reading from fileref in_sdn (sdn.csv)
+
+NOTE: 3 records were read from the infile IN_SDN.
+NOTE: The data set STG_WTCH.WL_OFAC_SDN_EXTRACT has 3 observations and 13 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+117        %put NOTE: FCF: OFAC SDN Records read from input file: &num_recs;
+NOTE: FCF: OFAC SDN Records read from input file: 3
+118        /******************************************************************************/
+119        /* END: STG_WTCH.wl_ofac_sdn_extract                                          */
+120        /******************************************************************************/
+121
+122        /******************************************************************************/
+123        /* BEGIN: STG_WTCH.wl_ofac_add_extract                                        */
+124        /* DESCRIPTION: Input Address extract file -  csv delimited                   */
+125        /******************************************************************************/
+126        filename in_add "&ofac_add_file";
+127
+128        data STG_WTCH.wl_ofac_add_extract;
+129
+130           attrib
+131              ent_num     informat=best32.
+132                          format=best32.
+133                          label="Link To Unique Listing"
+134
+135              add_num     informat=best32.
+136                          format=best32.
+137                          label="Unique Record Identifier"
+138
+139              address     informat=$750.
+140                          format=$750.
+141                          label="Street Address of SDN"
+142
+143              /* Current length of field as defined by OFAC is 116 */
+144              city        informat=$200.
+145                          format=$200.
+146                          label="City, State/Province, Zip/Postal Code"
+147
+148              country     informat=$250.
+149                          format=$250.
+150                          label="Country Of Address"
+151
+152              add_remarks informat=$200.
+153                          format=$200.
+154                          label="Remarks On Address"
+155           ;
+156
+157           infile in_add delimiter=',' dsd truncover pad lrecl=32767 end=eof;
+158
+159           /* Check for DOS EOF marker and stop reading -- needed for UNIX */
+160           input c $char1. @;
+161           if c = '1a'x then do;
+162              call symputx('num_recs', _N_ -1);
+163              stop;
+164           end;
+165
+166           input @1 ent_num
+167                 add_num
+168                 address
+169                 city
+170                 country
+171                 add_remarks
+172           ;
+173
+174           if upcase("&allow_invalid") eq "N" then
+175              if _error_ ne 0 then do;
+176                 call symputx('trans_rc', 999999);
+177                 stop;
+178              end;
+179
+180           if eof then
+181              call symputx('num_recs', _N_ );
+182
+183        run;
+NOTE: Reading from fileref in_add (add.csv)
+
+NOTE: 2 records were read from the infile IN_ADD.
+NOTE: The data set STG_WTCH.WL_OFAC_ADD_EXTRACT has 2 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+184        %put NOTE: FCF: OFAC ADD Records read from input file: &num_recs;
+NOTE: FCF: OFAC ADD Records read from input file: 2
+185        /******************************************************************************/
+186        /* END: STG_WTCH.wl_ofac_add_extract                                          */
+187        /******************************************************************************/
+188
+189        /******************************************************************************/
+190        /* BEGIN: STG_WTCH.wl_ofac_alt_extract                                        */
+191        /* DESCRIPTION: Input Alternate Identity extract file - csv delimited         */
+192        /******************************************************************************/
+193        filename in_alt "&ofac_alt_file";
+194
+195        data stg_wtch.wl_ofac_alt_extract;
+196
+197        attrib
+198           ent_num     informat=best32.
+199                       format=best32.
+200                       label="Link To Unique Listing"
+201
+202           alt_num     informat=best32.
+203                       format=best32.
+204                       label="Unique Record Identifier"
+205
+206           alt_type    informat=$8.
+207                       format=$8.
+208                       label="Type Of Alternate Identity"
+209
+210           alt_name    informat=$350.
+211                       format=$350.
+212                       label="Alternate Identity Name"
+213
+214           alt_remarks informat=$200.
+215                       format=$200.
+216                       label="Remarks on Alternate Idenity"
+217        ;
+218
+219           infile in_alt delimiter=',' dsd truncover pad lrecl=32767 end=eof;
+220
+221           /* Check for DOS EOF marker and stop reading -- needed for UNIX */
+222           input c $char1. @;
+223           if c = '1a'x then do;
+224              call symputx('num_recs', _N_ -1);
+225              stop;
+226           end;
+227
+228           input @1 ent_num  :best32.
+229                 alt_num     :best32.
+230                 alt_type    :$8.
+231                 alt_name    :$350.
+232                 alt_remarks :$200.
+233           ;
+234
+235           if upcase("&allow_invalid") eq "N" then
+236              if _error_ ne 0 then do;
+237                 call symputx('trans_rc', 999999);
+238                 stop;
+239              end;
+240
+241           if eof then
+242              call symputx('num_recs', _N_ );
+243
+244        run;
+NOTE: Reading from fileref in_alt (alt.csv)
+
+NOTE: 2 records were read from the infile IN_ALT.
+NOTE: The data set STG_WTCH.WL_OFAC_ALT_EXTRACT has 2 observations and 6 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+245        %put NOTE: FCF: OFAC ALT Records read from input file: &num_recs;
+NOTE: FCF: OFAC ALT Records read from input file: 2
+246        /******************************************************************************/
+247        /* END: STG_WTCH.wl_ofac_alt_extract                                          */
+248        /******************************************************************************/

@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_ofac_extract_steps",
+  "source_file": "fcf_wl_ofac_extract.sas",
+  "source_blob_sha": "f3043539f552ac3e77fa37f9304f8b3236bf2a02",
+  "source_commit": "f24cc99a5d52b4a8b850906a83260f8ba68c41fe",
+  "notes": "Lines 78-297 of the extract module (the three SDN/ADD/ALT data steps), byte-identical; autoexec supplies a work-backed STG_WTCH library, the macro variables, and three small OFAC-style csv files."
+}

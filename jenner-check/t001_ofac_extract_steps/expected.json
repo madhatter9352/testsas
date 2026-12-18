@@ -1,0 +1,20 @@
+{
+  "_captured_at": "2026-12-18T04:26:36.105308Z",
+  "_captured_run_id": "r_a1e3b4c2f6bf4b0286424eb0592e3c37",
+  "status": "ok",
+  "exit_code": 0,
+  "log_contains": [
+    "NOTE: FCF: OFAC SDN Records read from input file: 3",
+    "NOTE: FCF: OFAC ADD Records read from input file: 2",
+    "NOTE: FCF: OFAC ALT Records read from input file: 2",
+    "NOTE: The data set STG_WTCH.WL_OFAC_SDN_EXTRACT has 3 observations and 13 variables."
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [],
+    "runtime_warnings": []
+  }
+}
